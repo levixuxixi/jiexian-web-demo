@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>界线 - JIEXIAN | Web Demo</title>
+<link rel="icon" type="image/png" href="index.icon.png">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #05070d; }
+  body { color: #f6ead0; font-family: "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+  #canvas {
+    display: block; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, calc(100vh * 16 / 9)) !important; height: min(100vh, calc(100vw * 9 / 16)) !important;
+    left: 50% !important; top: 50% !important; transform: translate(-50%, -50%) !important;
+    outline: none; image-rendering: pixelated; background: #05070d;
+  }
+  #canvas:focus { outline: none; }
+
+  /* After launch only a small control toggle remains; open it for sound/fullscreen/key help. */
+  #topbar {
+    position: fixed; z-index: 5; right: 10px; top: 10px; left: auto;
+    display: none; align-items: center; justify-content: flex-end;
+    height: auto; padding: 0; box-sizing: border-box;
+    background: transparent; border: 0; pointer-events: auto;
+  }
+  body[data-running="true"] #topbar { display: flex; }
+  #topbar .brand { display: none; }
+  #topbar.open .top-actions { display: flex; }
+  #controlToggle { padding: 6px 8px; min-width: 28px; font-size: 14px; line-height: 1; opacity: .72; }
+  #controlToggle:hover { opacity: 1; }
+  #controlToggle[aria-expanded="true"] { color: #7ff5e9; border-color: #7ff5e9; opacity: 1; }
+  .brand { display: flex; align-items: baseline; gap: 10px; text-shadow: 0 2px 0 #000; }
+  .brand .cn { font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; font-size: 23px; font-weight: 800; letter-spacing: 3px; color: #ffd17c; }
+  .brand .en { font: 700 10px/1 monospace; letter-spacing: 2.2px; color: #7ff5e9; }
+  .top-actions { display: none; gap: 8px; align-items: center; pointer-events: auto; margin-right: 6px; }
+  button {
+    font: 600 12px/1 "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    color: #f6ead0; background: rgba(19,31,53,.82); border: 1px solid rgba(255,209,124,.42);
+    padding: 7px 11px; border-radius: 2px; cursor: pointer; letter-spacing: .5px;
+  }
+  button:hover { background: rgba(34,52,82,.94); border-color: #ffd17c; }
+  button:focus-visible { outline: 2px solid #7ff5e9; outline-offset: 2px; }
+  #soundBtn { color: #7ff5e9; border-color: rgba(127,245,233,.35); }
+  #soundBtn.sound-off { color: #ffb1a0; border-color: rgba(255,177,160,.45); }
+
+  #quickbar {
+    position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; height: 28px;
+    display: none; align-items: center; justify-content: center; gap: 14px; flex-wrap: nowrap;
+    padding: 0 12px calc(env(safe-area-inset-bottom));
+    background: #060a13; border-top: 1px solid rgba(127,245,233,.18);
+    color: #d5dced; font: 500 10.5px/1.3 monospace; letter-spacing: .2px;
+    pointer-events: none; text-shadow: 0 1px 2px #000; overflow: hidden;
+  }
+  body[data-running="true"] #quickbar { display: none; }
+  #quickbar b { color: #ffd17c; font-weight: 600; }
+  #keyDebug {
+    position: fixed; z-index: 40; left: 12px; bottom: 36px; display: none;
+    padding: 4px 7px; background: rgba(0,0,0,.78); border: 1px solid #7ff5e9;
+    color: #7ff5e9; font: 10px/1.4 monospace; pointer-events: none;
+  }
+
+  #keyPanel {
+    position: fixed; z-index: 20; inset: 0; display: none;
+    align-items: center; justify-content: center; background: rgba(2,5,12,.86); padding: 20px;
+  }
+  #keyPanel.open { display: flex; }
+  .key-card {
+    width: min(680px, 94vw); max-height: min(82vh, 620px); overflow: auto;
+    background: #101a2d; border: 1px solid #ffd17c; box-shadow: 0 18px 60px #000, inset 0 0 0 1px rgba(127,245,233,.12);
+    padding: 18px 20px 16px; box-sizing: border-box;
+  }
+  .key-card h2 { margin: 0 0 4px; font: 800 22px/1.2 "Microsoft YaHei", sans-serif; color: #ffd17c; letter-spacing: 2px; }
+  .key-card p.hint { margin: 0 0 14px; color: #9eb0c8; font-size: 12px; }
+  .keys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .keys-grid section { border-top: 1px solid rgba(127,245,233,.2); padding-top: 10px; }
+  .keys-grid h3 { margin: 0 0 8px; color: #7ff5e9; font: 700 13px/1.2 monospace; letter-spacing: 1px; }
+  .keys-grid dl { display: grid; grid-template-columns: 86px 1fr; gap: 5px 8px; margin: 0; font-size: 12px; }
+  .keys-grid dt { color: #ffd17c; font-family: monospace; white-space: nowrap; }
+  .keys-grid dd { margin: 0; color: #d5dced; }
+  .key-foot { margin-top: 14px; padding-top: 10px; border-top: 1px dashed rgba(255,209,124,.3); color: #a7b7d1; font-size: 12px; line-height: 1.7; }
+  .key-foot b { color: #ffd17c; }
+  .close-keys { float: right; }
+
+  #boot {
+    position: fixed; z-index: 30; inset: 0; display: flex; align-items: center; justify-content: center;
+    background:
+      radial-gradient(circle at 50% 30%, rgba(35,70,110,.42), transparent 55%),
+      linear-gradient(135deg, #05070d 0%, #0a1224 48%, #05070d 100%);
+    padding: 18px; box-sizing: border-box;
+  }
+  #boot.hidden { display: none; }
+  .boot-card {
+    width: min(620px, 94vw); box-sizing: border-box; text-align: center;
+    border: 1px solid rgba(255,209,124,.62); background: rgba(8,15,29,.92);
+    box-shadow: 0 0 0 1px rgba(127,245,233,.12), 0 24px 80px #000;
+    padding: clamp(22px, 5vh, 44px) clamp(20px, 5vw, 46px) 24px;
+    position: relative;
+  }
+  .boot-card::before, .boot-card::after { content: ""; position: absolute; width: 22px; height: 22px; border: 1px solid #7ff5e9; }
+  .boot-card::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; }
+  .boot-card::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; }
+  .kicker { color: #7ff5e9; font: 700 10px/1.2 monospace; letter-spacing: 3px; margin-bottom: 10px; }
+  .boot-title { margin: 0; color: #ffd17c; font-family: "Noto Serif SC", "Songti SC", "SimSun", serif; font-weight: 900; font-size: clamp(48px, 10vw, 82px); line-height: 1; letter-spacing: 6px; text-shadow: 0 5px 0 #261b0d, 0 0 38px rgba(255,209,124,.28); }
+  .boot-en { color: #7ff5e9; font: 700 12px/1 monospace; letter-spacing: 5px; margin: 8px 0 0; }
+  .boot-roles { color: #d5dced; margin: 16px 0 22px; font-size: 13px; letter-spacing: 2px; }
+  .boot-roles span { color: #ffd17c; }
+  #startBtn {
+    display: inline-block; min-width: 210px; padding: 14px 24px; font-size: 16px; font-weight: 800;
+    color: #08111f; background: #ffd17c; border: 0; border-radius: 2px; letter-spacing: 3px;
+    box-shadow: 0 4px 0 #8a5e1f; cursor: pointer;
+  }
+  #startBtn:hover { background: #ffe2a4; }
+  #startBtn:disabled { cursor: wait; opacity: .65; box-shadow: none; }
+  #bootStatus { min-height: 18px; margin: 14px 0 8px; color: #a7b7d1; font-size: 12px; line-height: 1.5; }
+  .progress-wrap { width: min(360px, 88%); height: 6px; margin: 0 auto; background: #1b2a42; border: 1px solid #2e4566; display: none; }
+  .progress-wrap.show { display: block; }
+  .progress-wrap progress { display: block; width: 100%; height: 4px; border: 0; background: #1b2a42; }
+  .progress-wrap progress::-webkit-progress-bar { background: #1b2a42; }
+  .progress-wrap progress::-webkit-progress-value { background: #7ff5e9; }
+  .progress-wrap progress::-moz-progress-bar { background: #7ff5e9; }
+  #progressText { display: block; margin-top: 5px; color: #7ff5e9; font: 10px/1 monospace; letter-spacing: 1px; }
+  #bootError { display: none; margin: 12px 0 0; color: #ffb1a0; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+  .boot-note { margin: 18px 0 0; color: #71819a; font-size: 11px; line-height: 1.6; }
+  .boot-note b { color: #a7b7d1; font-weight: 500; }
+  @media (max-width: 700px) {
+    .keys-grid { grid-template-columns: 1fr; }
+    .brand .cn { font-size: 20px; }
+    .top-actions button { padding: 6px 8px; }
+    #quickbar { gap: 8px; font-size: 10px; }
+  }
+</style>
+<script>
+/* Capture the browser AudioContext instances used by the Godot Web audio driver.
+   The game itself is untouched; this only gives the shell a way to resume them
+   after a real user gesture on browsers that enforce autoplay restrictions. */
+(function () {
+  const NativeAC = window.AudioContext || window.webkitAudioContext;
+  if (!NativeAC) return;
+  window.__godotAudioContexts = [];
+  function WrappedAudioContext() {
+    const ctx = new NativeAC(...arguments);
+    window.__godotAudioContexts.push(ctx);
+    return ctx;
+  }
+  WrappedAudioContext.prototype = NativeAC.prototype;
+  try { window.AudioContext = WrappedAudioContext; } catch (e) {}
+  try { if (window.webkitAudioContext) window.webkitAudioContext = WrappedAudioContext; } catch (e) {}
+})();
+</script>
+</head>
+<body>
+<canvas id="canvas">你的浏览器不支持 canvas。</canvas>
+
+<header id="topbar">
+  <div class="brand"><span class="cn">界线</span><span class="en">JIEXIAN / WEB DEMO</span></div>
+  <div class="top-actions">
+    <button id="keysBtn" type="button">键位说明</button>
+    <button id="soundBtn" type="button">声音：检测中</button>
+    <button id="fullscreenBtn" type="button">全屏</button>
+  </div>
+  <button id="controlToggle" type="button" aria-label="网页控制" aria-expanded="false" title="声音 / 全屏 / 键位说明">☰</button>
+</header>
+
+<div id="quickbar">
+  <span><b>1P</b> A/D 移动 · Space 跳 · S 格挡 · F 轻击 · G 重击 · H 技能 · T 必杀</span>
+  <span><b>2P</b> 方向键 / J L I K U O P N M · <b>F1</b> 招式 · <b>Esc</b> 暂停</span>
+</div>
+<div id="keyDebug"></div>
+
+<div id="keyPanel" role="dialog" aria-modal="true" aria-label="键位说明">
+  <div class="key-card">
+    <button id="closeKeys" class="close-keys" type="button">关闭</button>
+    <h2>键位说明</h2>
+    <p class="hint">点击游戏画面获得键盘焦点。F1 可打开招式说明并播放演示，Esc 暂停 / 返回。</p>
+    <div class="keys-grid">
+      <section>
+        <h3>1P · 键盘左侧</h3>
+        <dl>
+          <dt>A / D</dt><dd>左右移动</dd>
+          <dt>W / Space</dt><dd>向上 / 跳跃</dd>
+          <dt>S</dt><dd>格挡 / 下蹲</dd>
+          <dt>F</dt><dd>轻击（可连段）</dd>
+          <dt>G</dt><dd>重击</dd>
+          <dt>H</dt><dd>技能</dd>
+          <dt>T</dt><dd>必杀</dd>
+          <dt>E</dt><dd>瞬步</dd>
+          <dt>R</dt><dd>蓄气</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>2P · 方向键 / 小键盘</h3>
+        <dl>
+          <dt>方向键</dt><dd>移动 / 上跳</dd>
+          <dt>KP0</dt><dd>跳跃</dd>
+          <dt>Down</dt><dd>格挡</dd>
+          <dt>KP1</dt><dd>轻击</dd>
+          <dt>KP3</dt><dd>重击</dd>
+          <dt>KP7</dt><dd>技能</dd>
+          <dt>KP9</dt><dd>必杀</dd>
+          <dt>KP5</dt><dd>瞬步</dd>
+          <dt>Up / KP4</dt><dd>向上 / 蓄气</dd>
+        </dl>
+        <p class="hint" style="margin:9px 0 0">网页备用键：<b style="color:#ffd17c">J/L</b> 左右 · <b style="color:#ffd17c">I</b> 跳 · <b style="color:#ffd17c">K</b> 格挡 · <b style="color:#ffd17c">U/O/P/N</b> 轻/重/技能/必杀 · <b style="color:#ffd17c">M/Y/B</b> 瞬步/上/蓄气</p>
+      </section>
+    </div>
+    <div class="key-foot">
+      <b>F1</b> 招式说明 / 演示　·　<b>Esc</b> 暂停 / 返回菜单　·　<b>Enter</b> 确认　·　<b>方向键</b> 菜单选择<br>
+      角色：霍金（引力控场）· 方源（月刃与蛊印）· 巨将（重装近战）
+    </div>
+  </div>
+</div>
+
+<div id="boot">
+  <div class="boot-card">
+    <div class="kicker">GODOT WEB DEMO / 03</div>
+    <h1 class="boot-title">界线</h1>
+    <div class="boot-en">J I E X I A N</div>
+    <div class="boot-roles"><span>霍金</span> · <span>方源</span> · <span>巨将</span></div>
+    <button id="startBtn" type="button">点击开始游戏</button>
+    <div id="bootStatus">点击开始后加载 WASM / PCK，并启用游戏声音</div>
+    <div id="progressWrap" class="progress-wrap">
+      <progress id="progress" value="0" max="100"></progress>
+      <span id="progressText">0%</span>
+    </div>
+    <div id="bootError"></div>
+    <p class="boot-note"><b>Edge / Chrome · 键盘操作 · 16:9 画面。</b><br>本页面仅在本机或你指定的服务器运行，不会自动上传游戏数据。</p>
+  </div>
+</div>
+
+<script src="index.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const boot = $('boot');
+  const startBtn = $('startBtn');
+  const bootStatus = $('bootStatus');
+  const bootError = $('bootError');
+  const progressWrap = $('progressWrap');
+  const progress = $('progress');
+  const progressText = $('progressText');
+  const canvas = $('canvas');
+  const fullscreenBtn = $('fullscreenBtn');
+  const soundBtn = $('soundBtn');
+  const keysBtn = $('keysBtn');
+  const keyPanel = $('keyPanel');
+  const closeKeys = $('closeKeys');
+  const keyDebug = $('keyDebug');
+  const topbar = $('topbar');
+  const controlToggle = $('controlToggle');
+  const debugMode = location.search.includes('debug');
+  if (debugMode) keyDebug.style.display = 'block';
+  let lastKeyText = 'key=- code=- target=-';
+  let debugFps = 0;
+  let debugFrames = 0;
+  let debugFpsAt = performance.now();
+  function debugPaint() {
+    if (!debugMode) return;
+    const heap = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(1) + 'MB' : 'n/a';
+    keyDebug.textContent = lastKeyText + ' | fps=' + debugFps + ' heap=' + heap + ' canvas=' + canvas.width + 'x' + canvas.height + ' start=' + (document.documentElement.dataset.startMs || '-') + 'ms';
+  }
+  function debugFrame(now) {
+    debugFrames++;
+    if (now - debugFpsAt >= 1000) {
+      debugFps = Math.round(debugFrames * 1000 / (now - debugFpsAt));
+      debugFrames = 0;
+      debugFpsAt = now;
+      document.documentElement.dataset.fps = String(debugFps);
+      document.documentElement.dataset.canvasW = String(canvas.width);
+      document.documentElement.dataset.canvasH = String(canvas.height);
+      debugPaint();
+    }
+    requestAnimationFrame(debugFrame);
+  }
+  requestAnimationFrame(debugFrame);
+
+  const GODOT_CONFIG = {
+    "args": [],
+    "canvasResizePolicy": 2,
+    "emscriptenPoolSize": 8,
+    "ensureCrossOriginIsolationHeaders": false,
+    "executable": "index",
+    "experimentalVK": false,
+    "fileSizes": { "index.pck": 22549484, "index.wasm": 39514754 },
+    "focusCanvas": true,
+    "gdextensionLibs": [],
+    "godotPoolSize": 4,
+    "mainPack": "index.pck"
+  };
+  const GODOT_THREADS_ENABLED = false;
+  let engine = null;
+  let running = false;
+  let loading = false;
+
+  function showError(err) {
+    console.error(err);
+    const message = err instanceof Error ? err.message : String(err || '未知错误');
+    boot.classList.remove('hidden');
+    bootError.style.display = 'block';
+    bootError.textContent = '启动失败：' + message + '\n请检查 index.wasm / index.pck 是否与 index.html 在同一目录，并通过 HTTP 服务器访问。';
+    bootStatus.textContent = '未能进入游戏。';
+    progressWrap.classList.remove('show');
+    startBtn.disabled = false;
+    startBtn.textContent = '重试启动';
+  }
+
+  let receivedAt = 0;
+  let lastBytes = 0;
+  let hasAllBytes = false;
+  let waitMessage = null;
+
+  function updateProgress(current, total) {
+    progressWrap.classList.add('show');
+    if (current > 0 && total > 0) {
+      const pct = Math.max(0, Math.min(100, Math.floor(current * 100 / total)));
+      progress.value = pct;
+      progress.max = 100;
+
+      const toMB = bytes => (bytes / 1e6).toFixed(1);
+      progressText.textContent = toMB(current) + ' / ' + toMB(total) + ' MB（解压后） · ' + pct + '%';
+      if (current !== lastBytes) receivedAt = performance.now();
+      lastBytes = current;
+      hasAllBytes = current >= total;
+      bootStatus.textContent = hasAllBytes ? '资源已接收，正在准备游戏…' : '正在下载引擎与游戏资源…';
+    } else {
+      progress.removeAttribute('value');
+      progress.removeAttribute('max');
+      progressText.textContent = '加载中…';
+    }
+  }
+
+  function resumeAudio() {
+    const contexts = window.__godotAudioContexts || [];
+    let runningCount = 0;
+    for (const ctx of contexts) {
+      try {
+        if (ctx.state === 'suspended') ctx.resume();
+        if (ctx.state === 'running') runningCount++;
+      } catch (e) {}
+    }
+    if (runningCount > 0 || contexts.length > 0) {
+      soundBtn.textContent = runningCount > 0 ? '声音：已启用' : '声音：点击启用';
+      soundBtn.classList.toggle('sound-off', runningCount === 0);
+    }
+    const root = document.documentElement;
+    root.dataset.audioCount = String(contexts.length);
+    root.dataset.audioState = runningCount > 0 ? 'running' : (contexts.length > 0 ? 'suspended' : 'none');
+  }
+
+  function watchAudio() {
+    resumeAudio();
+    setTimeout(resumeAudio, 600);
+    setTimeout(resumeAudio, 1800);
+  }
+
+  function focusCanvas() {
+    try { canvas.focus({ preventScroll: true }); } catch (e) { canvas.focus(); }
+  }
+
+  async function startGame() {
+    if (running || loading) return;
+    const startT0 = performance.now();
+    loading = true;
+    startBtn.disabled = true;
+    startBtn.textContent = '正在加载…';
+    bootStatus.textContent = '正在连接，等待引擎与游戏资源…';
+    bootError.style.display = 'none';
+    progressWrap.classList.add('show');
+    progressText.textContent = '0%';
+
+    if (typeof Engine === 'undefined') {
+      loading = false;
+      showError(new Error('index.js 未加载，Engine 不存在。'));
+      return;
+    }
+    const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+    if (missing.length !== 0) {
+      loading = false;
+      showError(new Error('浏览器缺少运行特性：\n' + missing.join('\n')));
+      return;
+    }
+
+    receivedAt = performance.now();
+    lastBytes = 0;
+    hasAllBytes = false;
+    waitMessage = setInterval(() => {
+      if (loading && !hasAllBytes && performance.now() - receivedAt >= 6000) {
+        bootStatus.textContent = '暂未收到更多数据，仍在等待网络…';
+      }
+    }, 1000);
+
+    try {
+      engine = new Engine(GODOT_CONFIG);
+      // This is called synchronously from the click handler. The dummy context
+      // plus the document-level resume listener cover browsers that delay the
+      // actual AudioContext creation until after WASM initialization.
+      resumeAudio();
+      await engine.startGame({
+        onProgress: (current, total) => updateProgress(current, total)
+      });
+      running = true;
+      loading = false;
+      document.body.dataset.running = 'true';
+      document.documentElement.dataset.engineStarted = 'true';
+      const startMs = Math.round(performance.now() - startT0);
+      document.documentElement.dataset.startMs = String(startMs);
+      boot.classList.add('hidden');
+      focusCanvas();
+      window.dispatchEvent(new Event('resize'));
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 120);
+      watchAudio();
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        // Fullscreen is intentionally user-triggered from the top bar, not automatic.
+      }
+    } catch (err) {
+      loading = false;
+      showError(err);
+    } finally {
+      clearInterval(waitMessage);
+    }
+  }
+
+  controlToggle.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const open = topbar.classList.toggle('open');
+    controlToggle.setAttribute('aria-expanded', String(open));
+    controlToggle.textContent = open ? '×' : '☰';
+    setTimeout(focusCanvas, 0);
+  });
+
+
+  let referencePackReady = null;
+  window.load01ReferencePack = function (path, reply) {
+    if (!referencePackReady) {
+      referencePackReady = fetch('fang-references-load01.pck').then(async (response) => {
+        if (!response.ok) throw new Error('Reference pack HTTP ' + response.status);
+        const bytes = await response.arrayBuffer();
+        if (bytes.byteLength !== 12890000) throw new Error('Incomplete reference pack');
+        engine.copyToFS(path, bytes);
+      }).catch((error) => {
+        referencePackReady = null;
+        throw error;
+      });
+    }
+    referencePackReady.then(() => reply(true), () => reply(false));
+  };
+
+  startBtn.addEventListener('click', startGame);
+  canvas.addEventListener('pointerdown', () => { focusCanvas(); resumeAudio(); });
+  document.addEventListener('pointerdown', resumeAudio, true);
+  document.addEventListener('keydown', resumeAudio, true);
+
+  soundBtn.addEventListener('click', () => {
+    resumeAudio();
+    // A near-silent oscillator guarantees a real WebAudio resume during the click.
+    const ctx = (window.__godotAudioContexts || []).find(c => c.state === 'suspended');
+    if (ctx) {
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        gain.gain.value = 0.0001;
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.03);
+      } catch (e) {}
+    }
+    setTimeout(resumeAudio, 150);
+    setTimeout(focusCanvas, 0);
+  });
+
+  keysBtn.addEventListener('click', () => { keyPanel.classList.add('open'); });
+  closeKeys.addEventListener('click', () => { keyPanel.classList.remove('open'); focusCanvas(); });
+  keyPanel.addEventListener('click', (e) => { if (e.target === keyPanel) { keyPanel.classList.remove('open'); focusCanvas(); } });
+
+  function syncFullscreenLabel() {
+    fullscreenBtn.textContent = document.fullscreenElement ? '退出全屏' : '全屏';
+  }
+  fullscreenBtn.addEventListener('click', async () => {
+    let fullscreenFailed = false;
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (e) {
+      fullscreenFailed = true;
+      console.warn('Fullscreen request failed:', e);
+      document.documentElement.dataset.fullscreenError = String(e && e.message ? e.message : e);
+      fullscreenBtn.textContent = '全屏受限';
+      fullscreenBtn.title = '浏览器未允许页面全屏，可尝试 F11';
+    }
+    setTimeout(focusCanvas, 0);
+    if (!fullscreenFailed) syncFullscreenLabel();
+    else setTimeout(syncFullscreenLabel, 3000);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    syncFullscreenLabel();
+    focusCanvas();
+  });
+
+  // Browser chrome can swallow navigation/help keys before Godot sees them.
+  // Cancel only the page default here; the event still reaches the engine.
+  window.addEventListener('keydown', (e) => {
+    if (running && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'F1'].includes(e.key)) {
+      e.preventDefault();
+    }
+    const root = document.documentElement;
+    root.dataset.lastKey = e.key;
+    root.dataset.lastKeyCode = e.code;
+    root.dataset.lastKeyTarget = e.target?.id || e.target?.tagName || '?';
+    if (debugMode) {
+      lastKeyText = 'key=' + e.key + ' code=' + e.code + ' target=' + root.dataset.lastKeyTarget;
+      debugPaint();
+    }
+  }, true);
+
+  // If the tab loses focus, make a click on the page restore the canvas focus.
+  window.addEventListener('focus', () => { if (running) setTimeout(focusCanvas, 30); });
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  syncFullscreenLabel();
+})();
+</script>
+</body>
+</html>
+
+
