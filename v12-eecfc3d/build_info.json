@@ -1,0 +1,16 @@
+{
+  "project": "界线 | JIEXIAN",
+  "commit_sha": "eecfc3dc15eb069aa16257845ea6721887ac7a25",
+  "commit_short": "eecfc3d",
+  "branch": "master",
+  "engine": "4.7.2.stable",
+  "built_at": "2026-12-06T10:27:26+08:00",
+  "source_project": "C:\\Users\\13998\\Documents\\Codex\\2026-11-08\\x20\\outputs\\界线-Godot-试玩",
+  "preset": "Web",
+  "preset_platform": "Web",
+  "worktree_path": "D:\\13998\\JIEXIAN_Web\\build_eecfc3d\\src",
+  "export_target": "D:\\13998\\JIEXIAN_Web\\pages_build\\v12-eecfc3d\\index.html",
+  "template_variant": "web_nothreads_release",
+  "export_mode": "release",
+  "godot_executable": "C:\\Users\\13998\\Documents\\Codex\\2026-11-08\\x20\\work\\godot-4.7.2-standard\\Godot_v4.7.2-stable_win64_console.exe"
+}
